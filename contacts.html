@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Contact Manager — Single File</title>
+<style>
+  :root{
+    --bg:#f0f4f8;
+    --card:#ffffff;
+    --accent:#0a84ff;
+    --muted:#6b7280;
+    --danger:#ff3b30;
+    --radius:14px;
+    --shadow: 0 8px 30px rgba(12, 12, 13, 0.08);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+  }
+  html,body{height:100%;margin:0;background:linear-gradient(180deg,#eef6ff,var(--bg))}
+  /* Centered small card for auth */
+  .center-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+  .auth-card{
+    width:100%;max-width:520px;background:var(--card);border-radius:18px;padding:32px;box-shadow:var(--shadow);
+    text-align:center;
+  }
+  .brand{font-size:28px;color:var(--accent);font-weight:600;margin-bottom:6px}
+  .subtitle{color:var(--muted);margin-bottom:18px}
+
+  input, textarea, select{
+    width:100%;padding:12px;border-radius:10px;border:1px solid #e6eefb;background:#fbfdff;
+    margin-top:10px;font-size:15px;
+  }
+  .btn{
+    display:inline-block;padding:12px 16px;border-radius:12px;border:none;background:var(--accent);
+    color:white;font-weight:600;cursor:pointer;margin-top:14px;box-shadow:0 6px 18px rgba(10,132,255,0.12);
+  }
+  .btn.ghost{background:transparent;color:var(--accent);box-shadow:none;border:1px solid rgba(10,132,255,0.12)}
+  .muted{color:var(--muted);font-size:14px;margin-top:12px}
+
+  /* Fullscreen contacts layout */
+  .app-shell{display:none;flex-direction:column;height:100vh;}
+  .topbar{
+    display:flex;align-items:center;justify-content:space-between;padding:14px 20px;background:rgba(255,255,255,0.6);
+    backdrop-filter: blur(6px);box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+  }
+  .topbar .left{display:flex;align-items:center;gap:14px}
+  .logo{font-weight:700;color:var(--accent);font-size:20px}
+  .topbar .center{flex:1;display:flex;justify-content:center}
+  .search-group{display:flex;gap:8px;align-items:center}
+  .search-group input{width:360px;max-width:60vw;padding:10px;border-radius:12px;border:1px solid #e6eefb}
+  .search-group button{padding:10px 14px;border-radius:10px;border:none;background:#e6f0ff;color:var(--accent);cursor:pointer}
+
+  .topbar .right{display:flex;gap:10px;align-items:center}
+  .logout-btn{background:transparent;border:1px solid #eee;padding:8px 12px;border-radius:10px;cursor:pointer}
+
+  .main{
+    display:flex;flex:1;overflow:hidden;margin:18px;
+    gap:18px;
+  }
+
+  /* left pane: controls + add form */
+  .panel{
+    width:360px;max-width:36%;background:var(--card);border-radius:16px;padding:18px;box-shadow:var(--shadow);overflow:auto;
+    display:flex;flex-direction:column;gap:12px;
+  }
+  .panel h2{margin:0;font-size:18px;color:#111}
+  .small{font-size:14px;color:var(--muted)}
+
+  /* right pane: contact list (full) */
+  .content{
+    flex:1;background:linear-gradient(180deg,rgba(255,255,255,0.9),var(--card));border-radius:16px;padding:18px;box-shadow:var(--shadow);
+    overflow:auto;display:flex;flex-direction:column;
+  }
+
+  .list-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+  .list-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+
+  .contact-card{
+    background:white;padding:14px;border-radius:12px;border:1px solid #f1f5f9;display:flex;flex-direction:column;gap:8px;
+    box-shadow: 0 6px 18px rgba(12,12,13,0.04);
+  }
+  .contact-card .top{display:flex;justify-content:space-between;align-items:start}
+  .contact-name{font-weight:600;font-size:16px}
+  .contact-meta{color:var(--muted);font-size:13px}
+  .card-actions{display:flex;gap:8px;margin-top:6px}
+  .action-btn{padding:6px 10px;border-radius:9px;border:none;cursor:pointer;font-size:13px}
+  .edit-btn{background:#f3f4f6;color:#111}
+  .del-btn{background:var(--danger);color:white}
+
+  /* empty state */
+  .empty{display:grid;place-items:center;color:var(--muted);height:100%}
+
+  /* responsive */
+  @media (max-width:900px){
+    .panel{display:none}
+    .search-group input{width:200px}
+    .list-grid{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}
+  }
+</style>
+</head>
+<body>
+
+<!-- AUTH (centered card) -->
+<div id="authWrap" class="center-wrap">
+  <div class="auth-card" role="region" aria-label="Auth">
+    <div class="brand">Contact Manager</div>
+    <div class="subtitle">Securely manage your contacts</div>
+
+    <!-- login form -->
+    <form id="loginForm" aria-label="login form">
+      <input id="loginUsername" placeholder="用户名" required />
+      <input id="loginPassword" type="password" placeholder="密码" required />
+      <button class="btn" type="submit">登录</button>
+    </form>
+
+    <!-- register form -->
+    <form id="registerForm" aria-label="register form" style="display:none">
+      <input id="registerUsername" placeholder="用户名" required />
+      <input id="registerPassword" type="password" placeholder="密码" required />
+      <button class="btn" type="submit">注册</button>
+    </form>
+
+    <div class="muted" style="margin-top:12px;">
+      <button id="switchToRegister" class="btn ghost">没有账户？注册</button>
+      <button id="switchToLogin" class="btn ghost" style="display:none">已有账户？登录</button>
+    </div>
+  </div>
+</div>
+
+<!-- APP SHELL (hidden by default, shown after login) -->
+<div id="appShell" class="app-shell" aria-hidden="true">
+  <div class="topbar">
+    <div class="left">
+      <div class="logo">Contact Manager</div>
+    </div>
+
+    <div class="center">
+      <!-- 独立的搜索区：输入 + 独立按钮 -->
+      <div class="search-group" role="search">
+        <input id="searchInput" placeholder="搜索联系人（姓名或手机号）" aria-label="search input" />
+        <button id="searchBtn" title="Search">搜索</button>
+        <button id="clearSearch" title="Clear" style="background:#fff;border:1px solid #eef2ff;color:var(--accent);">清除</button>
+      </div>
+    </div>
+
+    <div class="right">
+      <div class="small muted" id="userLabel"></div>
+      <button id="logoutBtn" class="logout-btn">登出</button>
+    </div>
+  </div>
+
+  <div class="main">
+    <!-- left: add form & stats -->
+    <aside class="panel" aria-label="controls">
+      <h2>新增联系人</h2>
+      <div class="small">为当前账户添加联系人</div>
+
+      <form id="addContactForm" style="margin-top:12px">
+        <input id="contactName" placeholder="姓名" required />
+        <input id="contactPhone" placeholder="电话号码" required />
+        <input id="contactEmail" placeholder="邮箱 (可选)" />
+        <button class="btn" type="submit">添加联系人</button>
+      </form>
+
+      <div style="margin-top:18px">
+        <h3 style="margin:6px 0 6px 0">统计</h3>
+        <div class="small">联系人总数: <strong id="totalCount">0</strong></div>
+      </div>
+    </aside>
+
+    <!-- right: full-screen list -->
+    <section class="content" aria-label="contacts">
+      <div class="list-header">
+        <div>
+          <h2 style="margin:0">联系人列表</h2>
+          <div class="small">显示所有联系人（双列 / 响应式）</div>
+        </div>
+        <div>
+          <button id="refreshBtn" class="btn" style="background:#e6f0ff;color:var(--accent)">刷新</button>
+        </div>
+      </div>
+
+      <div id="contactsArea" style="flex:1;display:flex;flex-direction:column;">
+        <div id="listGrid" class="list-grid"></div>
+        <div id="emptyState" class="empty" style="display:none">暂无联系人。点击左侧“添加联系人”创建。</div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+/*
+  Single-file frontend JS
+  - keeps backend connections unchanged (API_URL)
+  - fixes delete button, provides full-screen list, search with button (client-side)
+*/
+
+const API_URL = 'http://121.43.105.122'; // do not change
+let currentUserId = null;
+let contactsCache = []; // cached contacts loaded from backend
+
+// Utility: show/hide
+const $ = id => document.getElementById(id);
+
+function showAuth() {
+  $('authWrap').style.display = 'flex';
+  $('appShell').style.display = 'none';
+  $('appShell').setAttribute('aria-hidden','true');
+}
+function showApp() {
+  $('authWrap').style.display = 'none';
+  $('appShell').style.display = 'flex';
+  $('appShell').setAttribute('aria-hidden','false');
+}
+
+// wire up auth form toggles
+$('switchToRegister').addEventListener('click', () => {
+  $('loginForm').style.display='none';
+  $('registerForm').style.display='block';
+  $('switchToRegister').style.display='none';
+  $('switchToLogin').style.display='inline-block';
+});
+$('switchToLogin').addEventListener('click', () => {
+  $('loginForm').style.display='block';
+  $('registerForm').style.display='none';
+  $('switchToRegister').style.display='inline-block';
+  $('switchToLogin').style.display='none';
+});
+
+// Login
+$('loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const username = $('loginUsername').value.trim();
+  const password = $('loginPassword').value;
+  if(!username || !password){ alert('请输入用户名和密码'); return; }
+
+  try{
+    const res = await fetch(`${API_URL}/login`, {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ username, password })
+    });
+    const data = await res.json();
+    if(res.ok && data.user_id){
+      currentUserId = data.user_id;
+      $('userLabel').textContent = username;
+      // clear sensitive fields
+      $('loginPassword').value = '';
+      // show app
+      showApp();
+      await loadAndRenderContacts();
+    } else {
+      alert(data.error || '登录失败');
+    }
+  } catch(err){
+    console.error(err); alert('无法连接到后端');
+  }
+});
+
+// Register
+$('registerForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const username = $('registerUsername').value.trim();
+  const password = $('registerPassword').value;
+  if(!username || !password){ alert('请输入用户名和密码'); return; }
+
+  try{
+    const res = await fetch(`${API_URL}/register`, {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ username, password })
+    });
+    const data = await res.json();
+    if(res.ok && data.msg){
+      alert('注册成功，请登录');
+      // show login form
+      $('switchToLogin').click();
+      $('registerUsername').value=''; $('registerPassword').value='';
+    } else {
+      alert(data.error || data.msg || '注册失败');
+    }
+  } catch(err){
+    console.error(err); alert('无法连接到后端');
+  }
+});
+
+// Logout
+$('logoutBtn').addEventListener('click', () => {
+  currentUserId = null;
+  contactsCache = [];
+  $('listGrid').innerHTML = '';
+  $('totalCount').textContent = '0';
+  showAuth();
+});
+
+// Add contact
+$('addContactForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if(!currentUserId){ alert('请先登录'); return; }
+  const name = $('contactName').value.trim();
+  const phone = $('contactPhone').value.trim();
+  const email = $('contactEmail').value.trim();
+  if(!name || !phone){ alert('姓名与电话为必填'); return; }
+
+  try{
+    const res = await fetch(`${API_URL}/contacts`, {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ user_id: currentUserId, name, phone, email })
+    });
+    const data = await res.json();
+    if(res.ok && data.msg){
+      // clear form and refresh
+      $('contactName').value=''; $('contactPhone').value=''; $('contactEmail').value='';
+      await loadAndRenderContacts();
+    } else {
+      alert(data.error || data.msg || '添加失败');
+    }
+  } catch(err){
+    console.error(err); alert('无法连接到后端');
+  }
+});
+
+// Refresh button
+$('refreshBtn').addEventListener('click', () => loadAndRenderContacts());
+
+// Search button (独立)
+$('searchBtn').addEventListener('click', () => {
+  applySearchFilter($('searchInput').value.trim());
+});
+$('clearSearch').addEventListener('click', () => {
+  $('searchInput').value=''; applySearchFilter('');
+});
+
+// Load contacts from backend and render
+async function loadAndRenderContacts(){
+  if(!currentUserId) return;
+  try{
+    const res = await fetch(`${API_URL}/contacts/${currentUserId}`);
+    if(!res.ok){ const err = await res.json(); alert(err.error || '获取联系人失败'); return; }
+    const data = await res.json();
+    // backend returns array of contacts (each object has id,name,phone,email)
+    contactsCache = Array.isArray(data) ? data : (data.contacts || []);
+    renderContacts(contactsCache);
+    $('totalCount').textContent = contactsCache.length;
+  } catch(err){
+    console.error(err); alert('无法连接到后端');
+  }
+}
+
+// Render contacts list (receives full list or filtered list)
+function renderContacts(list){
+  const grid = $('listGrid');
+  grid.innerHTML = '';
+  if(!list || list.length===0){
+    $('emptyState').style.display = 'block';
+    return;
+  } else {
+    $('emptyState').style.display = 'none';
+  }
+
+  list.forEach(c => {
+    const card = document.createElement('div');
+    card.className = 'contact-card';
+    card.innerHTML = `
+      <div class="top">
+        <div>
+          <div class="contact-name">${escapeHtml(c.name)}</div>
+          <div class="contact-meta">${escapeHtml(c.phone)}${c.email? ' · ' + escapeHtml(c.email) : ''}</div>
+        </div>
+        <div class="card-actions">
+          <button class="action-btn edit-btn" data-id="${c.id}" title="编辑">编辑</button>
+          <button class="action-btn del-btn" data-id="${c.id}" title="删除">删除</button>
+        </div>
+      </div>
+    `;
+    // attach event listeners (using dataset to get id)
+    const delBtn = card.querySelector('.del-btn');
+    delBtn.addEventListener('click', () => confirmAndDelete(c.id));
+
+    const editBtn = card.querySelector('.edit-btn');
+    editBtn.addEventListener('click', () => startEditContact(c));
+
+    grid.appendChild(card);
+  });
+}
+
+// Delete with confirmation
+async function confirmAndDelete(contactId){
+  if(!confirm('确认删除该联系人？')) return;
+  try{
+    const res = await fetch(`${API_URL}/contacts/${contactId}`, { method: 'DELETE' });
+    const data = await res.json();
+    if(res.ok && data.msg){
+      // remove from cache and re-render (client-side)
+      contactsCache = contactsCache.filter(c => c.id !== contactId);
+      renderContacts(contactsCache);
+      $('totalCount').textContent = contactsCache.length;
+    } else {
+      alert(data.error || '删除失败');
+    }
+  } catch(err){
+    console.error(err); alert('无法连接到后端');
+  }
+}
+
+// start simple inline edit (populates left form)
+function startEditContact(contact){
+  // prefill left form and change button to "保存修改"
+  $('contactName').value = contact.name;
+  $('contactPhone').value = contact.phone;
+  $('contactEmail').value = contact.email || '';
+  // change submit behavior: temporarily replace handler
+  const form = $('addContactForm');
+  const originalHandler = form.onsubmit;
+  // create a one-time save function
+  form.onsubmit = async function(e){
+    e.preventDefault();
+    const name = $('contactName').value.trim();
+    const phone = $('contactPhone').value.trim();
+    const email = $('contactEmail').value.trim();
+    if(!name || !phone){ alert('姓名与电话为必填'); return; }
+
+    try{
+      const res = await fetch(`${API_URL}/contacts/${contact.id}`, {
+        method:'PUT',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ name, phone, email })
+      });
+      const data = await res.json();
+      if(res.ok && data.msg){
+        // restore form handler
+        form.onsubmit = originalHandler;
+        $('contactName').value=''; $('contactPhone').value=''; $('contactEmail').value='';
+        await loadAndRenderContacts();
+      } else {
+        alert(data.error || '更新失败');
+      }
+    } catch(err){ console.error(err); alert('无法连接到后端'); }
+  };
+  // visually hint user
+  alert('已将联系人信息加载到左侧表单，请修改并点击“添加联系人”(将作为保存按钮)完成更新。');
+}
+
+// client-side search: filters contactsCache and rerenders
+function applySearchFilter(query){
+  if(!query){
+    renderContacts(contactsCache);
+    return;
+  }
+  const q = query.toLowerCase();
+  const filtered = contactsCache.filter(c => {
+    return (c.name && c.name.toLowerCase().includes(q))
+      || (c.phone && c.phone.toLowerCase().includes(q))
+      || (c.email && c.email.toLowerCase().includes(q));
+  });
+  renderContacts(filtered);
+}
+
+// small HTML-escape helper
+function escapeHtml(str){
+  if(!str) return '';
+  return String(str)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+// init: show auth
+showAuth();
+
+// helper: binds refresh on Enter in search input
+$('searchInput').addEventListener('keydown', (e) => {
+  if(e.key === 'Enter'){ e.preventDefault(); $('searchBtn').click(); }
+});
+</script>
+</body>
+</html>
